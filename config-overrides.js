@@ -1,13 +1,44 @@
-const { override, fixBabelImports, addLessLoader } = require("customize-cra")
+const { override, fixBabelImports } = require("customize-cra")
+
+// customize-cra's addLessLoader still passes flat loader options, which less-loader >= 6
+// rejects, so the antd .less rule is added here (same style-loader pipeline as before).
+const addLess = (lessOptions) => (config) => {
+  const rule = {
+    test: /\.less$/,
+    use: [
+      require.resolve("style-loader"),
+      require.resolve("css-loader"),
+      { loader: require.resolve("less-loader"), options: { lessOptions } },
+    ],
+  }
+  const oneOf = config.module.rules.find((r) => r.oneOf)
+  if (oneOf) oneOf.oneOf.unshift(rule)
+  else config.module.rules.push(rule)
+  return config
+}
+
+// webpack 5 dropped Node core polyfills; the modules below are only pulled in by
+// build-time-only code paths of vfile/node libs, so an empty stub is enough.
+const addNodeFallbacks = (fallbacks) => (config) => {
+  config.resolve.fallback = { ...config.resolve.fallback, ...fallbacks }
+  return config
+}
 
 module.exports = override(
+  addNodeFallbacks({
+    fs: false,
+    os: false,
+    path: false,
+  }),
   fixBabelImports("import", {
     libraryName: "antd",
     libraryDirectory: "es",
     style: true,
   }),
-  addLessLoader({
+  addLess({
     javascriptEnabled: true,
+    // less 4 defaults to parens-division; antd v4 .less files assume always.
+    math: "always",
     modifyVars: {
       "@primary-color": "#ff324c",
 
